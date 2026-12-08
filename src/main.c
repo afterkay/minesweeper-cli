@@ -209,8 +209,6 @@ void render_stats(const Board *board) {
     printf("  - [%d] Mines", board->mines);
     tb_cursor_move_to(++row, col);
     printf("  - [%d] Flags", board->flags);
-    tb_cursor_move_to(++row, col);
-    printf("  - [%d] Rev", board->reveal_count);
     fflush(stdout);
 }
 
