@@ -27,40 +27,115 @@
 #define BOX_HORZ_LN "─"
 #define BOX_VERT_LN "│"
 
+enum {
+    CELL_REVEALED = 1u << 0,
+    CELL_FLAGGED = 1u << 1,
+} CellState;
+
 typedef struct {
-    int width, height;          // playing field, not ui
-    int origin_row, origin_col; //
-    int selected;               // selected cell index
-    int *cells;                 //
+    // ui
+    int ui_origin_row, ui_origin_col;
+    int ui_rows, ui_cols;
+    // game logic
+    int *cells;
+    unsigned char *states;
+    int selected_idx;
+    int rows, cols;
+    float density;
+    bool is_running;
+    bool has_failed;
+    // counters
+    int mines;
+    int flags;
+    int reveal_count;
 } Board;
 
-Board *board_alloc(int width, int height, int origin_row, int origin_col) {
+void yates_shuffle(int *a, int n, int k) {
+    for (int i = 0; i < k; ++i) {
+        int j = i + rand() % (n - i);
+        int t = a[i];
+        a[i] = a[j];
+        a[j] = t;
+    }
+}
+
+int count_neighbours(int *cells, int rows, int cols, int r, int c) {
+    int count = 0;
+    for (int dr = -1; dr <= 1; ++dr) {
+        int nr = r + dr;
+        if (nr < 0 || nr >= rows)
+            continue;
+        for (int dc = -1; dc <= 1; ++dc) {
+            if (dc == 0 && dr == 0)
+                continue;
+            int nc = c + dc;
+            if (nc < 0 || nc >= cols)
+                continue;
+            if (cells[nr * cols + nc] == -1)
+                count++;
+        }
+    }
+    return count;
+}
+
+void compute_counts(int *cells, int rows, int cols) {
+    for (int r = 0; r < rows; ++r) {
+        for (int c = 0; c < cols; ++c) {
+            int i = r * cols + c;
+            if (cells[i] == -1)
+                continue;
+            cells[i] = count_neighbours(cells, rows, cols, r, c);
+        }
+    }
+}
+
+Board *board_alloc(int rows, int cols, float density, int origin_row,
+                   int origin_col) {
     Board *board = (Board *)calloc(1, sizeof(Board));
-    board->width = width;
-    board->height = height;
-    board->origin_row = origin_row;
-    board->origin_col = origin_col;
-    board->cells = (int *)calloc(width * height, sizeof(int));
+    board->rows = rows;
+    board->cols = cols;
+    // 2 is border width/height
+    board->ui_rows = rows + 2;
+    board->ui_cols = cols * BOARD_CELL_WIDTH + BOARD_PAD_L + BOARD_PAD_R + 2;
+    board->ui_origin_row = origin_row;
+    board->ui_origin_col = origin_col;
+    board->cells = (int *)calloc(cols * rows, sizeof(int));
+    int mines = (rows * cols) * density;
+    board->mines = mines;
+    memset(board->cells, 0xFF, mines * sizeof(*board->cells));
+    yates_shuffle(board->cells, rows * cols, mines);
+    compute_counts(board->cells, rows, cols);
+    board->states = (unsigned char *)calloc(cols * rows, sizeof(unsigned char));
+    board->is_running = true;
+    board->has_failed = false;
+    board->reveal_count = 0;
     return board;
 }
 
 void board_free(Board *board) {
     free(board->cells);
+    free(board->states);
     free(board);
 }
 
-void board_render(const Board *board) {
-    int row = board->origin_row;
-    int col = board->origin_col;
-    int horz_width =
-        board->width * BOARD_CELL_WIDTH + BOARD_PAD_L + BOARD_PAD_R;
-    char title[] = "Minesweeper"; // TODO: Make generic
+static const char *digit_to_glyph(int v) {
+    static const char *d[] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
+    return (v >= 0 && v <= 9) ? d[v] : "?";
+}
+
+void render_minefield(const Board *board) {
+    int row = board->ui_origin_row;
+    int col = board->ui_origin_col;
+    int horz_cols = board->ui_cols - 2; // -2 for the border
+    const char *title = "┤Minesweeper├";
+    if (board->has_failed) {
+        title = "┤Minesweeper (GAME OVER)├";
+    }
     tb_cursor_save();
-    // TODO: optionally add padding on all sides
     // draw top border
     tb_cursor_move_to(row, col);
     fputs(BOX_TOP_L, stdout);
-    for (int i = 0; i < horz_width; i++) {
+    for (int i = 0; i < horz_cols; i++) {
         fputs(BOX_HORZ_LN, stdout);
     }
     fputs(BOX_TOP_R, stdout);
@@ -70,16 +145,29 @@ void board_render(const Board *board) {
     int lpad = (BOARD_CELL_WIDTH + 1) / 2;
     int rpad = BOARD_CELL_WIDTH / 2;
     tb_cursor_move_to(++row, col);
-    for (int r = 0; r < board->height; r++) {
+    for (int r = 0; r < board->rows; r++) {
         printf("%s%-*s", BOX_VERT_LN, BOARD_PAD_L, " ");
-        for (int c = 0; c < board->width; c++) {
-            int i = r * board->width + c;
-            int cell = board->cells[i];
-            if (i == board->selected) {
-                printf("%s%*d%*s%s", "\x1b[7m", lpad, cell, rpad, "",
+        for (int c = 0; c < board->cols; c++) {
+            int i = r * board->cols + c;
+            unsigned char st = board->states[i];
+            const char *glyph = "·";
+            if (st & CELL_FLAGGED) {
+                glyph = "F";
+            } else if (st & CELL_REVEALED) {
+                int value = board->cells[i];
+                if (value < 0)
+                    glyph = "●"; //"✱";
+                else if (value == 0)
+                    glyph = " ";
+                else
+                    glyph = digit_to_glyph(value);
+            }
+            if (i == board->selected_idx) {
+                printf("%s%*s%s%*s%s", "\x1b[7m", 1, "", glyph, rpad, "",
                        "\x1b[0m");
             } else {
-                printf("%*d%*s", lpad, cell, rpad, "");
+                // printf("%*s%c%*s", lpad, "", glyph, rpad, "");
+                printf("%*s%s%*s", 1, "", glyph, rpad, "");
             }
         }
         printf("%*s%s", BOARD_PAD_R, " ", BOX_VERT_LN);
@@ -87,17 +175,81 @@ void board_render(const Board *board) {
     }
     // draw bottom border
     fputs(BOX_BTM_L, stdout);
-    for (int i = 0; i < horz_width; i++) {
+    for (int i = 0; i < horz_cols; i++) {
         fputs(BOX_HORZ_LN, stdout);
     }
     fputs(BOX_BTM_R, stdout);
     tb_cursor_restore();
 }
 
+void render_stats(const Board *board) {
+    int row = board->ui_origin_row + 1;
+    int col = board->ui_origin_col + board->ui_cols + 1;
+    // RENDER CONTROLS
+    tb_cursor_move_to(row, col);
+    for (int i = 0; i < 30; i++) {
+        fputs(BOX_HORZ_LN, stdout);
+    }
+    tb_cursor_move_to(row, col + 3);
+    printf(" Controls ");
+    tb_cursor_move_to(++row, col);
+    printf("  - move with [wasd/hjkl/arrows]");
+    tb_cursor_move_to(++row, col);
+    printf("  - [f/?] flag a cell");
+    tb_cursor_move_to(++row, col);
+    printf("  - [e/enter] dig a cell");
+    tb_cursor_move_to(++row, col);
+    printf("  - [q] quit the game");
+    tb_cursor_move_to(++row, col);
+    for (int i = 0; i < 30; i++) {
+        fputs(BOX_HORZ_LN, stdout);
+    }
+    // RENDER STATS
+    tb_cursor_move_to(++row, col);
+    printf("  - [%d] Mines", board->mines);
+    tb_cursor_move_to(++row, col);
+    printf("  - [%d] Flags", board->flags);
+    tb_cursor_move_to(++row, col);
+    printf("  - [%d] Rev", board->reveal_count);
+    fflush(stdout);
+}
+
+static void toggle_flag(Board *b) {
+    if (b->states[b->selected_idx] & CELL_REVEALED)
+        return; /* can't flag what you've dug */
+    if (b->states[b->selected_idx] & CELL_FLAGGED) {
+        b->states[b->selected_idx] &= ~CELL_FLAGGED;
+        b->flags--;
+    } else {
+        b->states[b->selected_idx] |= CELL_FLAGGED;
+        b->flags++;
+    }
+}
+
+static int reveal_cell(Board *b, int idx) {
+    if (b->states[idx] & (CELL_REVEALED | CELL_FLAGGED))
+        return 0;
+    b->states[idx] |= CELL_REVEALED;
+    if (b->cells[idx] >= 0) {
+        b->reveal_count++;
+    }
+    if (b->cells[idx] != 0)
+        return b->cells[idx]; /* number or mine: stop */
+    int r = idx / b->cols, c = idx % b->cols;
+    for (int dr = -1; dr <= 1; ++dr)
+        for (int dc = -1; dc <= 1; ++dc) {
+            int nr = r + dr, nc = c + dc;
+            if (nr < 0 || nr >= b->rows || nc < 0 || nc >= b->cols)
+                continue;
+            reveal_cell(b, nr * b->cols + nc);
+        }
+    return 0;
+}
+
 void board_move_within(Board *b, int dr, int dc) {
-    int row = (b->selected / b->width + dr + b->height) % b->height;
-    int col = (b->selected % b->width + dc + b->width) % b->width;
-    b->selected = row * b->width + col;
+    int row = (b->selected_idx / b->cols + dr + b->rows) % b->rows;
+    int col = (b->selected_idx % b->cols + dc + b->cols) % b->cols;
+    b->selected_idx = row * b->cols + col;
 }
 
 int main(void) {
@@ -114,64 +266,79 @@ int main(void) {
         return EXIT_FAILURE;
     }
 
-    int board_width = 10;
-    int board_height = 10;
-    TbTermSize termsize = tb_termsize_get();
-
-    if (termsize.rows < board_height || termsize.cols < board_width * 2) {
-        fprintf(stderr,
-                "minesweeper: terminal is too small, adjust and run again.\n");
-        return EXIT_FAILURE;
-    }
+    // Easy - 9x9, 10 mines, ~0.1235 density
+    // Intermediate - 16x16, 40 mines, 0.15625 density
+    // Expert - 30x16, 99 mines, 0.20625 density
 
     srand(time(NULL)); // rng settings
-    Board *board = board_alloc(board_width, board_height, 2, 3);
-    bool is_running = true;
-    board_render(board);
 
+    bool is_running = true;
+    bool should_restart = false;
     while (is_running) {
-        char ch = 0;
-        ssize_t n = read(STDIN_FILENO, &ch, 1);
-        if (n > 0) {
-            switch (ch) {
-            case 'A':  // up arrow
-            case 'k':; // up vim
-                board_move_within(board, -1, 0);
-                break;
-            case 'B':  // down arrow
-            case 'j':; // down vim
-                board_move_within(board, 1, 0);
-                break;
-            case 'C':  // right arrow
-            case 'l':; // right vim
-                board_move_within(board, 0, 1);
-                break;
-            case 'D':  // left arrow
-            case 'h':; // left vim
-                board_move_within(board, 0, -1);
-                break;
-            case 'q': // exit
-                is_running = false;
+        should_restart = false;
+        // Board *board = board_alloc(16, 16, 0.15625, 2, 3);
+        Board *board = board_alloc(9, 9, 0.10, 2, 3);
+        render_minefield(board);
+        render_stats(board);
+        while (!should_restart) {
+            char ch = 0;
+            ssize_t n = read(STDIN_FILENO, &ch, 1);
+            if (n > 0) {
+                switch (ch) {
+                case 'A': // up arrow
+                case 'w':
+                    board_move_within(board, -1, 0);
+                    break;
+                case 'B': // down arrow
+                case 'r':
+                    board_move_within(board, 1, 0);
+                    break;
+                case 'C': // right arrow
+                case 's':
+                    board_move_within(board, 0, 1);
+                    break;
+                case 'D': // left arrow
+                case 'a':
+                    board_move_within(board, 0, -1);
+                    break;
+                case 'q': // quit the game
+                    is_running = false;
+                    should_restart = true;
+                    break;
+                case '?':
+                case 't': // flag a cell
+                    if (!board->has_failed) {
+                        toggle_flag(board);
+                        render_stats(board);
+                    }
+                    break;
+                case 10:
+                case 'f': // dig a cell
+                    if (!board->has_failed &&
+                        reveal_cell(board, board->selected_idx) == -1) {
+                        board->has_failed = true;
+                        board->selected_idx = -1;
+                        render_minefield(board);
+                        render_stats(board);
+                    }
+                    break;
+                case 'p': // restart
+                    should_restart = true;
+                }
+                if (!board->has_failed) {
+                    render_minefield(board);
+                    render_stats(board);
+                }
+            } else if (n == 0) {
+                // non-blocking return, do something
+            } else {
+                perror("read");
                 break;
             }
-            board_render(board);
-            // debug info
-            tb_cursor_save();
-            tb_cursor_move_to(termsize.rows, 1);
-            tb_clear_line();
-            printf("idx: %d; ch: %c", board->selected, ch);
-            fflush(stdout);
-            tb_cursor_restore();
-        } else if (n == 0) {
-            // non-blocking return, do something
-        } else {
-            // handle read error
-            perror("read");
-            break;
         }
+        board_free(board);
     }
 
-    board_free(board);
     if (tb_cleanup() != TB_OK) {
         perror("minesweeper: terminal cleanup");
         return EXIT_FAILURE;
