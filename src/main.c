@@ -101,6 +101,8 @@ void board_move_within(Board *b, int dr, int dc) {
 }
 
 int main(void) {
+    if (!setlocale(LC_ALL, ""))
+        fprintf(stderr, "warning: locale not set; UTF-8 width math may fail\n");
     if (tb_init() != TB_OK) {
         perror("minesweeper: error initializing termbuf");
         switch (errno) {
