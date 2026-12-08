@@ -10,10 +10,16 @@ add_executable(minesweeper
     src/main.c
 )
 
-target_compile_options(minesweeper PRIVATE
-    -Wall -Wextra -Wpedantic
-    # -Wshadow -Wconversion -Wsign-conversion -Wold-style-cast
-)
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    target_compile_options(minesweeper PRIVATE
+        -Wall -Wextra -Wpedantic -g -O0
+        -fsanitize=address,undefined
+        # -Wshadow -Wconversion -Wsign-conversion -Wold-style-cast
+    )
+    target_link_options(minesweeper PRIVATE
+        -fsanitize=address,undefined
+    )
+endif()
 
 target_sources(minesweeper
   PRIVATE
