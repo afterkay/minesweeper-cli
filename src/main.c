@@ -1,17 +1,25 @@
 #include "termbuf.h"
 #include <errno.h>
+#include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <termios.h>
 #include <time.h>
 #include <unistd.h>
 
+// TODO: Refactor sphaghetti code because I wrote it while being tired and crunching
+// time
+// TODO: Handle SIGTERM and graceful quit
+// TODO: Handle SIGWINCH and resize
+// TODO: Scan for keyboard layout, change controls with it.
+// TODO: Add a clear losing condition
+// TODO: Add a clear winning condition with reveal
+
 #define BOARD_CELL_WIDTH 3
 #define BOARD_PAD_L 1
 #define BOARD_PAD_R 1
-// #define BOARD_PAD_T 1
-// #define BOARD_PAD_B 1
 #define BOX_TOP_L "┌"
 #define BOX_TOP_R "┐"
 #define BOX_BTM_L "└"
