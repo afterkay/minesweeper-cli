@@ -7,6 +7,85 @@
 #include <time.h>
 #include <unistd.h>
 
+typedef struct {
+    int width, height;
+    int origin_row, origin_col;
+    int selected_cell_idx;
+    int *cells;
+} Board;
+
+Board *board_alloc(int width, int height, int origin_row, int origin_col) {
+    Board *board = (Board *)calloc(1, sizeof(Board));
+    board->width = width;
+    board->height = height;
+    board->origin_row = origin_row;
+    board->origin_col = origin_col;
+    board->cells = (int *)calloc(width * height, sizeof(int));
+    return board;
+}
+
+void board_free(Board *board) {
+    free(board->cells);
+    free(board);
+}
+
+void board_render(const Board *board) {
+    int row = board->origin_row;
+    int col = board->origin_col;
+    int cell_w = 2;
+    tb_cursor_save();
+
+    // draw borders
+    tb_cursor_move_to(row, col);
+    putchar('+');
+    for (int i = 0; i < board->width * cell_w + 1; i++)
+        putchar('-');
+    putchar('+');
+    tb_cursor_move_to(row + board->height + 1, col);
+    putchar('+');
+    for (int i = 0; i < board->width * cell_w + 1; i++)
+        putchar('-');
+    putchar('+');
+    tb_cursor_move_to(row + 1, col);
+    for (int i = 0; i < board->height; i++) {
+        tb_cursor_move_to(row + 1 + i, col);
+        putchar('|');
+    }
+    tb_cursor_move_to(row + 1, col + board->width * cell_w + 2);
+    for (int i = 0; i < board->height; i++) {
+        tb_cursor_move_to(row + 1 + i, col + board->width * cell_w + 2);
+        putchar('|');
+    }
+
+    row = row + 1;
+    col = col + 2;
+    tb_cursor_move_to(row, col);
+    for (int i = 0; i < board->width * board->height; i++) {
+        int cell = board->cells[i];
+        if (i == board->selected_cell_idx) {
+            fputs("\x1b[7m", stdout);
+            printf("%-*d", cell_w, cell);
+            fputs("\x1b[0m", stdout);
+        } else {
+            printf("%-*d", cell_w, cell);
+        }
+        if (i % board->width == board->width - 1) {
+            row++;
+            tb_cursor_move_to(row, col);
+        }
+    }
+    tb_cursor_restore();
+}
+
+void board_move_within(Board *board, int drow, int dcol) {
+    int row = (board->selected_cell_idx / board->width + drow + board->height) %
+              board->height;
+    int col = (board->selected_cell_idx % board->width + dcol + board->width) %
+              board->width;
+    printf("(%d,%d)", row, col);
+    board->selected_cell_idx = row * board->width + col;
+}
+
 int main(void) {
     if (tb_init() != TB_OK) {
         perror("minesweeper: error initializing termbuf");
@@ -19,48 +98,52 @@ int main(void) {
         return EXIT_FAILURE;
     }
 
-    const int width = 10;
-    const int height = 10;
+    int board_width = 10;
+    int board_height = 10;
     TbTermSize termsize = tb_termsize_get();
 
-    if (termsize.rows < height || termsize.cols < width * 2) {
+    if (termsize.rows < board_height || termsize.cols < board_width * 2) {
         fprintf(stderr,
                 "minesweeper: terminal is too small, adjust and run again.\n");
         return EXIT_FAILURE;
     }
 
     srand(time(NULL)); // rng settings
-
+    Board *board = board_alloc(board_width, board_height, 2, 3);
     bool is_running = true;
+    board_render(board);
+
     while (is_running) {
         char ch = 0;
         ssize_t n = read(STDIN_FILENO, &ch, 1);
         if (n > 0) {
             switch (ch) {
-            case 'k':; // up
-                tb_cursor_move_up(1);
+            case 'A':  // up arrow
+            case 'k':; // up vim
+                board_move_within(board, -1, 0);
                 break;
-            case 'j':; // down
-                tb_cursor_move_down(1);
+            case 'B':  // down arrow
+            case 'j':; // down vim
+                board_move_within(board, 1, 0);
                 break;
-            case 'l':; // right
-                tb_cursor_move_forward(1);
+            case 'C':  // right arrow
+            case 'l':; // right vim
+                board_move_within(board, 0, 1);
                 break;
-            case 'h':; // left
-                tb_cursor_move_back(1);
+            case 'D':  // left arrow
+            case 'h':; // left vim
+                board_move_within(board, 0, -1);
                 break;
             case 'q': // exit
                 is_running = false;
                 break;
             }
-            // draw debug info
-            TbCursorPos pos = tb_cursor_get();
-            TbTermSize size = tb_termsize_get();
+            board_render(board);
+            // debug info
             tb_cursor_save();
-            tb_cursor_move_to(1, 1);
+            tb_cursor_move_to(termsize.rows, 1);
             tb_clear_line();
-            printf("DEBUG: row: %d; col: %d; rows: %d; cols: %d;", pos.row,
-                   pos.col, size.rows, size.cols);
+            printf("idx: %d; ch: %c", board->selected_cell_idx, ch);
             fflush(stdout);
             tb_cursor_restore();
         } else if (n == 0) {
@@ -72,6 +155,7 @@ int main(void) {
         }
     }
 
+    board_free(board);
     if (tb_cleanup() != TB_OK) {
         perror("minesweeper: terminal cleanup");
         return EXIT_FAILURE;
