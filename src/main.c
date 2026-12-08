@@ -7,11 +7,23 @@
 #include <time.h>
 #include <unistd.h>
 
+#define BOARD_CELL_WIDTH 3
+#define BOARD_PAD_L 1
+#define BOARD_PAD_R 1
+// #define BOARD_PAD_T 1
+// #define BOARD_PAD_B 1
+#define BOX_TOP_L "┌"
+#define BOX_TOP_R "┐"
+#define BOX_BTM_L "└"
+#define BOX_BTM_R "┘"
+#define BOX_HORZ_LN "─"
+#define BOX_VERT_LN "│"
+
 typedef struct {
-    int width, height;
-    int origin_row, origin_col;
-    int selected_cell_idx;
-    int *cells;
+    int width, height;          // playing field, not ui
+    int origin_row, origin_col; //
+    int selected;               // selected cell index
+    int *cells;                 //
 } Board;
 
 Board *board_alloc(int width, int height, int origin_row, int origin_col) {
@@ -32,58 +44,52 @@ void board_free(Board *board) {
 void board_render(const Board *board) {
     int row = board->origin_row;
     int col = board->origin_col;
-    int cell_w = 2;
+    int horz_width =
+        board->width * BOARD_CELL_WIDTH + BOARD_PAD_L + BOARD_PAD_R;
+    char title[] = "Minesweeper"; // TODO: Make generic
     tb_cursor_save();
-
-    // draw borders
+    // TODO: optionally add padding on all sides
+    // draw top border
     tb_cursor_move_to(row, col);
-    putchar('+');
-    for (int i = 0; i < board->width * cell_w + 1; i++)
-        putchar('-');
-    putchar('+');
-    tb_cursor_move_to(row + board->height + 1, col);
-    putchar('+');
-    for (int i = 0; i < board->width * cell_w + 1; i++)
-        putchar('-');
-    putchar('+');
-    tb_cursor_move_to(row + 1, col);
-    for (int i = 0; i < board->height; i++) {
-        tb_cursor_move_to(row + 1 + i, col);
-        putchar('|');
+    fputs(BOX_TOP_L, stdout);
+    for (int i = 0; i < horz_width; i++) {
+        fputs(BOX_HORZ_LN, stdout);
     }
-    tb_cursor_move_to(row + 1, col + board->width * cell_w + 2);
-    for (int i = 0; i < board->height; i++) {
-        tb_cursor_move_to(row + 1 + i, col + board->width * cell_w + 2);
-        putchar('|');
-    }
-
-    row = row + 1;
-    col = col + 2;
-    tb_cursor_move_to(row, col);
-    for (int i = 0; i < board->width * board->height; i++) {
-        int cell = board->cells[i];
-        if (i == board->selected_cell_idx) {
-            fputs("\x1b[7m", stdout);
-            printf("%-*d", cell_w, cell);
-            fputs("\x1b[0m", stdout);
-        } else {
-            printf("%-*d", cell_w, cell);
+    fputs(BOX_TOP_R, stdout);
+    tb_cursor_move_to(row, col + 2);
+    fputs(title, stdout);
+    // draw contents with side borders and paddings
+    int lpad = (BOARD_CELL_WIDTH + 1) / 2;
+    int rpad = BOARD_CELL_WIDTH / 2;
+    tb_cursor_move_to(++row, col);
+    for (int r = 0; r < board->height; r++) {
+        printf("%s%-*s", BOX_VERT_LN, BOARD_PAD_L, " ");
+        for (int c = 0; c < board->width; c++) {
+            int i = r * board->width + c;
+            int cell = board->cells[i];
+            if (i == board->selected) {
+                printf("%s%*d%*s%s", "\x1b[7m", lpad, cell, rpad, "",
+                       "\x1b[0m");
+            } else {
+                printf("%*d%*s", lpad, cell, rpad, "");
+            }
         }
-        if (i % board->width == board->width - 1) {
-            row++;
-            tb_cursor_move_to(row, col);
-        }
+        printf("%*s%s", BOARD_PAD_R, " ", BOX_VERT_LN);
+        tb_cursor_move_to(++row, col);
     }
+    // draw bottom border
+    fputs(BOX_BTM_L, stdout);
+    for (int i = 0; i < horz_width; i++) {
+        fputs(BOX_HORZ_LN, stdout);
+    }
+    fputs(BOX_BTM_R, stdout);
     tb_cursor_restore();
 }
 
-void board_move_within(Board *board, int drow, int dcol) {
-    int row = (board->selected_cell_idx / board->width + drow + board->height) %
-              board->height;
-    int col = (board->selected_cell_idx % board->width + dcol + board->width) %
-              board->width;
-    printf("(%d,%d)", row, col);
-    board->selected_cell_idx = row * board->width + col;
+void board_move_within(Board *b, int dr, int dc) {
+    int row = (b->selected / b->width + dr + b->height) % b->height;
+    int col = (b->selected % b->width + dc + b->width) % b->width;
+    b->selected = row * b->width + col;
 }
 
 int main(void) {
@@ -143,7 +149,7 @@ int main(void) {
             tb_cursor_save();
             tb_cursor_move_to(termsize.rows, 1);
             tb_clear_line();
-            printf("idx: %d; ch: %c", board->selected_cell_idx, ch);
+            printf("idx: %d; ch: %c", board->selected, ch);
             fflush(stdout);
             tb_cursor_restore();
         } else if (n == 0) {
