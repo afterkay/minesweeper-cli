@@ -274,8 +274,7 @@ int main(void) {
     bool should_restart = false;
     while (is_running) {
         should_restart = false;
-        // Board *board = board_alloc(16, 16, 0.15625, 2, 3);
-        Board *board = board_alloc(9, 9, 0.10, 2, 3);
+        Board *board = board_alloc(16, 16, 0.15625, 2, 3);
         render_minefield(board);
         render_stats(board);
         while (!should_restart) {
