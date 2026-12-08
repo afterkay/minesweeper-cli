@@ -1,4 +1,5 @@
 #include "termbuf.h"
+#include <stdio.h>
 
 #define ESC "\x1b"
 #define RESET ESC "[0m"
@@ -32,7 +33,7 @@ int tb_init(void) {
         errno = saved_errno;
         return TB_ERR;
     }
-    tb_cursor_home();
+    tb_cursor_hide();
     return TB_OK;
 }
 
@@ -52,6 +53,7 @@ int tb_cleanup(void) {
     if (res == TB_ERR) {
         errno = saved_errno;
     }
+    tb_cursor_show();
     return res;
 }
 
@@ -138,14 +140,6 @@ void tb_cursor_move_by(int drows, int dcols) {
     tb_cursor_move_to(g_cursor.row + drows, g_cursor.col + dcols);
 }
 
-inline void tb_cursor_move_up(int drows) { tb_cursor_move_by(-drows, 0); }
-
-inline void tb_cursor_move_down(int drows) { tb_cursor_move_by(drows, 0); }
-
-inline void tb_cursor_move_forward(int dcols) { tb_cursor_move_by(0, dcols); }
-
-inline void tb_cursor_move_back(int dcols) { tb_cursor_move_by(0, -dcols); }
-
 void tb_cursor_home() {
     fputs(CURSOR_HOME, stdout);
     fflush(stdout);
@@ -157,6 +151,15 @@ void tb_cursor_save() { g_cursor_save = g_cursor; }
 void tb_cursor_restore() {
     g_cursor = g_cursor_save;
     printf("\x1b[%d;%dH", g_cursor.row, g_cursor.col);
+    fflush(stdout);
+}
+
+void tb_cursor_hide(void) {
+    fputs(CURSOR_OFF, stdout);
+    fflush(stdout);
+}
+void tb_cursor_show(void) {
+    fputs(CURSOR_ON, stdout);
     fflush(stdout);
 }
 

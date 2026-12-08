@@ -2,11 +2,11 @@
 #define TERMBUF_H 1
 
 #include <errno.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
-#include <stdbool.h>
 
 typedef struct {
     int row, col;
@@ -58,12 +58,11 @@ TbCursorPos tb_cursor_get(void);
 void tb_cursor_home(void);
 void tb_cursor_move_to(int row, int col);
 void tb_cursor_move_by(int drows, int dcols);
-void tb_cursor_move_up(int drows);
-void tb_cursor_move_down(int drows);
-void tb_cursor_move_forward(int dcols);
-void tb_cursor_move_back(int dcols);
 void tb_cursor_save(void);
 void tb_cursor_restore(void);
+
+void tb_cursor_hide(void);
+void tb_cursor_show(void);
 
 void tb_clear_line(void);
 
