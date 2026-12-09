@@ -216,6 +216,8 @@ void render_stats(const Board *board) {
     for (int i = 0; i < 30; i++) {
         fputs(BOX_HORZ_LN, stdout);
     }
+    tb_cursor_move_to(row, col + 3);
+    printf(" Stats ");
     // RENDER STATS
     tb_cursor_move_to(++row, col);
     printf("  - [%d] Mines", board->mines);
