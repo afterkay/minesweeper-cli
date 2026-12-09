@@ -51,7 +51,6 @@ typedef struct {
     int selected_idx;
     int rows, cols;
     float density;
-    bool is_running;
     bool has_failed;
     // counters
     int mines;
@@ -120,7 +119,6 @@ Board *board_alloc(int rows, int cols, float density, int origin_row,
     yates_shuffle(board->cells, rows * cols, mines);
     compute_mine_counts(board->cells, rows, cols);
     board->states = (unsigned char *)calloc(cols * rows, sizeof(unsigned char));
-    board->is_running = true;
     board->has_failed = false;
     board->reveal_count = 0;
     return board;
