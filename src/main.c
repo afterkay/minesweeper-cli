@@ -223,6 +223,11 @@ void render_stats(const Board *board) {
     fflush(stdout);
 }
 
+void render(const Board *board) {
+    render_minefield(board);
+    render_stats(board);
+}
+
 static void toggle_flag(Board *b) {
     if (b->states[b->selected_idx] & CELL_REVEALED)
         return; /* can't flag what you've dug */
@@ -308,6 +313,132 @@ void board_move_within(Board *b, int dr, int dc) {
     b->selected_idx = row * b->cols + col;
 }
 
+typedef enum {
+    GAME_CONTINUE,
+    GAME_RESTART,
+    GAME_QUIT,
+} GameStatus;
+
+typedef enum {
+    ACTION_NONE, // unrecognized key
+    ACTION_TICK, // no key this frame
+    ACTION_MOVE_UP,
+    ACTION_MOVE_DOWN,
+    ACTION_MOVE_RIGHT,
+    ACTION_MOVE_LEFT,
+    ACTION_FLAG,
+    ACTION_DIG,
+    ACTION_RESTART,
+    ACTION_QUIT,
+} GameAction;
+
+static GameAction read_action(void) {
+    static long long c = 0;
+    char ch;
+    ssize_t n;
+    do {
+        n = read(STDIN_FILENO, &ch, 1);
+    } while (n == -1 && errno == EINTR);
+    // EOF (ctrl+d)
+    if (n == 0) {
+        // DEBUG
+        tb_cursor_move_to(25, 1);
+        printf("non blocking return: %lld", ++c);
+        return ACTION_TICK; // VMIN=0: nothing pending
+    }
+    if (n == -1) {
+        perror("read");
+        return ACTION_QUIT;
+    }
+    switch (ch) {
+    case 'A': // arrow up
+    case 'w':
+        return ACTION_MOVE_UP;
+    case 'B': // arrow down
+    case 'r':
+        return ACTION_MOVE_DOWN;
+    case 'C': // arrow right
+    case 's':
+        return ACTION_MOVE_RIGHT;
+    case 'D': // arrow left
+    case 'a':
+        return ACTION_MOVE_LEFT;
+    case '?':
+    case 't':
+        return ACTION_FLAG;
+    case '\n':
+    case 'f':
+        return ACTION_DIG;
+    case 'p':
+        return ACTION_RESTART;
+    case 'q':
+        return ACTION_QUIT;
+    default:
+        return ACTION_NONE;
+    }
+}
+
+static GameStatus apply_action(Board *b, GameAction a) {
+    switch (a) {
+    case ACTION_MOVE_UP:
+        board_move_within(b, -1, 0);
+        break;
+    case ACTION_MOVE_DOWN:
+        board_move_within(b, 1, 0);
+        break;
+    case ACTION_MOVE_RIGHT:
+        board_move_within(b, 0, 1);
+        break;
+    case ACTION_MOVE_LEFT:
+        board_move_within(b, 0, -1);
+        break;
+    case ACTION_FLAG:
+        if (!b->has_failed) {
+            toggle_flag(b);
+        }
+        break;
+    case ACTION_DIG:
+        if (!b->has_failed && reveal_cell(b, b->selected_idx) == -1) {
+            b->has_failed = true;
+            b->selected_idx = -1; // hide cursor
+        }
+        break;
+    case ACTION_RESTART:
+        return GAME_RESTART;
+    case ACTION_QUIT:
+        return GAME_QUIT;
+    case ACTION_TICK:
+    case ACTION_NONE:
+        break;
+    }
+    return GAME_CONTINUE;
+}
+
+static GameStatus play_one_game() {
+    // Easy - 9x9, 10 mines, ~0.1235 density
+    // Intermediate - 16x16, 40 mines, 0.15625 density
+    // Expert - 30x16, 99 mines, 0.20625 density
+    const int game_origin_row = 2;
+    const int game_origin_col = 3;
+    Board *b = board_alloc(16, 16, 0.15625, game_origin_row, game_origin_col);
+    render(b);
+    GameStatus status;
+    GameAction action;
+    do {
+        action = read_action();
+        if (action == ACTION_TICK) {
+            // TODO: Add frame throttling
+            continue;
+        }
+        status = apply_action(b, action);
+        if (status == GAME_CONTINUE) {
+            render(b);
+        }
+    } while (status == GAME_CONTINUE);
+    board_free(b);
+    return status;
+}
+
 int main(void) {
     if (!setlocale(LC_ALL, ""))
         fprintf(stderr, "warning: locale not set; UTF-8 width math may fail\n");
@@ -321,84 +452,14 @@ int main(void) {
         }
         return EXIT_FAILURE;
     }
-
-    // Easy - 9x9, 10 mines, ~0.1235 density
-    // Intermediate - 16x16, 40 mines, 0.15625 density
-    // Expert - 30x16, 99 mines, 0.20625 density
-
     srand(time(NULL)); // rng settings
-
-    bool is_running = true;
-    bool should_restart = false;
-    while (is_running) {
-        should_restart = false;
-        Board *board = board_alloc(16, 16, 0.15625, 2, 3);
-        render_minefield(board);
-        render_stats(board);
-        while (!should_restart) {
-            char ch = 0;
-            ssize_t n = read(STDIN_FILENO, &ch, 1);
-            if (n > 0) {
-                switch (ch) {
-                case 'A': // up arrow
-                case 'w':
-                    board_move_within(board, -1, 0);
-                    break;
-                case 'B': // down arrow
-                case 'r':
-                    board_move_within(board, 1, 0);
-                    break;
-                case 'C': // right arrow
-                case 's':
-                    board_move_within(board, 0, 1);
-                    break;
-                case 'D': // left arrow
-                case 'a':
-                    board_move_within(board, 0, -1);
-                    break;
-                case 'q': // quit the game
-                    is_running = false;
-                    should_restart = true;
-                    break;
-                case '?':
-                case 't': // flag a cell
-                    if (!board->has_failed) {
-                        toggle_flag(board);
-                        render_stats(board);
-                    }
-                    break;
-                case 10:
-                case 'f': // dig a cell
-                    if (!board->has_failed &&
-                        reveal_cell(board, board->selected_idx) == -1) {
-                        board->has_failed = true;
-                        board->selected_idx = -1;
-                        render_minefield(board);
-                        render_stats(board);
-                    }
-                    break;
-                case 'p': // restart
-                    should_restart = true;
-                    break;
-                }
-                if (!board->has_failed) {
-                    render_minefield(board);
-                    render_stats(board);
-                }
-            } else if (n == 0) {
-                // non-blocking return, do something
-            } else {
-                perror("read");
-                break;
-            }
-        }
-        board_free(board);
-    }
-
+    GameStatus status;
+    do {
+        status = play_one_game();
+    } while (status != GAME_QUIT);
     if (tb_cleanup() != TB_OK) {
         perror("minesweeper: terminal cleanup");
         return EXIT_FAILURE;
     }
-
     return 0;
 }
