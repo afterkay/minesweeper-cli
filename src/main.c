@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 199309L
 #include "termbuf.h"
 #include <assert.h>
 #include <errno.h>
@@ -333,7 +334,6 @@ typedef enum {
 } GameAction;
 
 static GameAction read_action(void) {
-    static long long c = 0;
     char ch;
     ssize_t n;
     do {
@@ -341,9 +341,6 @@ static GameAction read_action(void) {
     } while (n == -1 && errno == EINTR);
     // EOF (ctrl+d)
     if (n == 0) {
-        // DEBUG
-        tb_cursor_move_to(25, 1);
-        printf("non blocking return: %lld", ++c);
         return ACTION_TICK; // VMIN=0: nothing pending
     }
     if (n == -1) {
@@ -380,6 +377,8 @@ static GameAction read_action(void) {
 
 static GameStatus apply_action(Board *b, GameAction a) {
     switch (a) {
+    case ACTION_TICK:
+        break;
     case ACTION_MOVE_UP:
         board_move_within(b, -1, 0);
         break;
@@ -407,7 +406,6 @@ static GameStatus apply_action(Board *b, GameAction a) {
         return GAME_RESTART;
     case ACTION_QUIT:
         return GAME_QUIT;
-    case ACTION_TICK:
     case ACTION_NONE:
         break;
     }
@@ -426,8 +424,9 @@ static GameStatus play_one_game() {
     GameAction action;
     do {
         action = read_action();
+        // throttle to 60hz
         if (action == ACTION_TICK) {
-            // TODO: Add frame throttling
+            nanosleep(&(struct timespec){0, 16 * 1'000'000}, NULL);
             continue;
         }
         status = apply_action(b, action);
