@@ -1,4 +1,5 @@
 #include "termbuf.h"
+#include "utils.h"
 #include <stdio.h>
 
 #define ESC "\x1b"
@@ -121,17 +122,9 @@ TbTermSize tb_termsize_get(void) { return g_termsize; }
 
 TbCursorPos tb_cursor_get() { return g_cursor; }
 
-static inline int clamp(int value, int min, int max) {
-    if (value < min)
-        return min;
-    if (value > max)
-        return max;
-    return value;
-}
-
 void tb_cursor_move_to(int row, int col) {
-    g_cursor.row = clamp(row, 1, g_termsize.rows);
-    g_cursor.col = clamp(col, 1, g_termsize.cols);
+    g_cursor.row = iclamp(row, 1, g_termsize.rows);
+    g_cursor.col = iclamp(col, 1, g_termsize.cols);
     printf("\x1b[%d;%dH", g_cursor.row, g_cursor.col);
     fflush(stdout);
 }
