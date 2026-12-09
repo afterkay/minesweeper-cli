@@ -1,4 +1,5 @@
 #include "termbuf.h"
+#include <assert.h>
 #include <errno.h>
 #include <locale.h>
 #include <stdio.h>
@@ -9,8 +10,8 @@
 #include <time.h>
 #include <unistd.h>
 
-// TODO: Refactor sphaghetti code because I wrote it while being tired and crunching
-// time
+// TODO: Refactor sphaghetti code because I wrote it while being tired and
+// crunching time
 // TODO: Handle SIGTERM and graceful quit
 // TODO: Handle SIGWINCH and resize
 // TODO: Scan for keyboard layout, change controls with it.
@@ -31,6 +32,11 @@ enum {
     CELL_REVEALED = 1u << 0,
     CELL_FLAGGED = 1u << 1,
 } CellState;
+
+enum {
+    MINE_SENTINEL = -1,
+    EMPTY_SENTINEL = 0,
+} CellSentinel;
 
 typedef struct {
     // ui
@@ -224,11 +230,39 @@ static void toggle_flag(Board *b) {
     }
 }
 
+static void move_mine_and_recount(Board *b, int mine_idx) {
+    // Mine density is ALWAYS less than 1.0, so we don't need a failsafe. There
+    // will be free space.
+    const int size = b->rows * b->cols;
+    assert(b->cells[mine_idx] == MINE_SENTINEL);
+    assert(mine_idx >= 0 && mine_idx < size);
+    const int start = rand() % size;
+    for (int k = 0; k < size; ++k) {
+        int i = (start + k % size); // loop around the random start
+        if (b->cells[i] == MINE_SENTINEL)
+            continue;
+        b->cells[i] = MINE_SENTINEL;
+        b->cells[mine_idx] = EMPTY_SENTINEL;
+        count_neighbours(b->cells, b->rows, b->cols, i / b->cols, i % b->cols);
+        count_neighbours(b->cells, b->rows, b->cols, mine_idx / b->cols,
+                         mine_idx % b->cols);
+        tb_cursor_move_to(20, 20);
+        printf("MOVED %d -> %d;", mine_idx, i);
+        return;
+    }
+    assert(!"move_mine_and_recount: no free cell to move mine to");
+}
+
 static int reveal_cell(Board *b, int idx) {
     if (b->states[idx] & (CELL_REVEALED | CELL_FLAGGED))
         return 0;
     b->states[idx] |= CELL_REVEALED;
     if (b->cells[idx] >= 0) {
+        b->reveal_count++;
+    }
+    // protect first step
+    if (b->cells[idx] == -1 && b->reveal_count == 0) {
+        move_mine_and_recount(b, idx);
         b->reveal_count++;
     }
     if (b->cells[idx] != 0)
