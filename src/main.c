@@ -65,6 +65,7 @@ void yates_shuffle(int *a, int n, int k) {
     }
 }
 
+// This does NOT check if r*c is a mine
 int count_neighbours(int *cells, int rows, int cols, int r, int c) {
     int count = 0;
     for (int dr = -1; dr <= 1; ++dr) {
@@ -230,6 +231,23 @@ static void toggle_flag(Board *b) {
     }
 }
 
+static inline void recompute_neighbours_around(Board *b, int r, int c) {
+    for (int dr = -1; dr < 1; ++dr) {
+        int nr = r + dr;
+        if (nr < 0 || nr >= b->rows)
+            continue;
+        for (int dc = -1; dc < 1; ++dc) {
+            int nc = c + dc;
+            if (nc < 0 || nc >= b->cols)
+                continue;
+            int i = r * b->cols + c;
+            if (b->cells[i] == MINE_SENTINEL)
+                continue;
+            b->cells[i] = count_neighbours(b->cells, b->rows, b->cols, nr, nc);
+        }
+    }
+}
+
 static void move_mine_and_recount(Board *b, int mine_idx) {
     // Mine density is ALWAYS less than 1.0, so we don't need a failsafe. There
     // will be free space.
@@ -243,9 +261,9 @@ static void move_mine_and_recount(Board *b, int mine_idx) {
             continue;
         b->cells[i] = MINE_SENTINEL;
         b->cells[mine_idx] = EMPTY_SENTINEL;
-        count_neighbours(b->cells, b->rows, b->cols, i / b->cols, i % b->cols);
-        count_neighbours(b->cells, b->rows, b->cols, mine_idx / b->cols,
-                         mine_idx % b->cols);
+        recompute_neighbours_around(b, i / b->cols, i % b->cols);
+        recompute_neighbours_around(b, mine_idx / b->cols, mine_idx % b->cols);
+        // DEBUG:TODO: REMOVE LATER
         tb_cursor_move_to(20, 20);
         printf("MOVED %d -> %d;", mine_idx, i);
         return;
@@ -256,17 +274,16 @@ static void move_mine_and_recount(Board *b, int mine_idx) {
 static int reveal_cell(Board *b, int idx) {
     if (b->states[idx] & (CELL_REVEALED | CELL_FLAGGED))
         return 0;
-    b->states[idx] |= CELL_REVEALED;
-    if (b->cells[idx] >= 0) {
-        b->reveal_count++;
-    }
     // protect first step
-    if (b->cells[idx] == -1 && b->reveal_count == 0) {
+    if (b->cells[idx] == MINE_SENTINEL && b->reveal_count == 0) {
         move_mine_and_recount(b, idx);
+    }
+    b->states[idx] |= CELL_REVEALED;
+    if (b->cells[idx] != MINE_SENTINEL) {
         b->reveal_count++;
     }
-    if (b->cells[idx] != 0)
-        return b->cells[idx]; /* number or mine: stop */
+    if (b->cells[idx] != EMPTY_SENTINEL)
+        return b->cells[idx]; // number or mine, stop
     int r = idx / b->cols, c = idx % b->cols;
     for (int dr = -1; dr <= 1; ++dr)
         for (int dc = -1; dc <= 1; ++dc) {
