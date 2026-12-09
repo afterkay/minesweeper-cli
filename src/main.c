@@ -310,6 +310,12 @@ static int reveal_cell(Board *b, int idx) {
     return 0;
 }
 
+static void reveal_all(Board *b) {
+    for (int i = 0; i < b->rows * b->cols; ++i) {
+        b->states[i] |= CELL_REVEALED;
+    }
+}
+
 void board_move_within(Board *b, int dr, int dc) {
     int row = (b->selected_idx / b->cols + dr + b->rows) % b->rows;
     int col = (b->selected_idx % b->cols + dc + b->cols) % b->cols;
@@ -401,7 +407,8 @@ static GameStatus apply_action(Board *b, GameAction a) {
     case ACTION_DIG:
         if (!b->has_failed && reveal_cell(b, b->selected_idx) == -1) {
             b->has_failed = true;
-            b->selected_idx = -1; // hide cursor
+            // TODO: Lock movement on game over
+            reveal_all(b);
         }
         break;
     case ACTION_RESTART:
