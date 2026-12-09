@@ -278,9 +278,6 @@ static void move_mine_rand(Board *b, int mine_idx) {
         b->cells[mine_idx] = EMPTY_SENTINEL;
         compute_mine_counts_adjacent(b, i / b->cols, i % b->cols);
         compute_mine_counts_adjacent(b, mine_idx / b->cols, mine_idx % b->cols);
-        // DEBUG:TODO: REMOVE LATER
-        tb_cursor_move_to(20, 20);
-        printf("MOVED %d -> %d;", mine_idx, i);
         return;
     }
     assert(!"move_mine_and_recount: no free cell to move mine to");
