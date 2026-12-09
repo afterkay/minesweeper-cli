@@ -237,15 +237,15 @@ static void toggle_flag(Board *b) {
 
 // Compute mine counts adjacent to rc
 static void compute_mine_counts_adjacent(Board *b, int r, int c) {
-    for (int dr = -1; dr < 1; ++dr) {
+    for (int dr = -1; dr <= 1; ++dr) {
         int nr = r + dr;
         if (nr < 0 || nr >= b->rows)
             continue;
-        for (int dc = -1; dc < 1; ++dc) {
+        for (int dc = -1; dc <= 1; ++dc) {
             int nc = c + dc;
             if (nc < 0 || nc >= b->cols)
                 continue;
-            int i = r * b->cols + c;
+            int i = nr * b->cols + nc;
             if (b->cells[i] == MINE_SENTINEL)
                 continue;
             b->cells[i] =
@@ -263,7 +263,7 @@ static void move_mine_rand(Board *b, int mine_idx) {
     assert(mine_idx >= 0 && mine_idx < size);
     const int start = rand() % size;
     for (int k = 0; k < size; ++k) {
-        int i = (start + k % size); // loop around the random start
+        int i = (start + k) % size; // loop around the random start
         if (b->cells[i] == MINE_SENTINEL)
             continue;
         b->cells[i] = MINE_SENTINEL;
@@ -379,6 +379,7 @@ int main(void) {
                     break;
                 case 'p': // restart
                     should_restart = true;
+                    break;
                 }
                 if (!board->has_failed) {
                     render_minefield(board);
