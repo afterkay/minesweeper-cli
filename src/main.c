@@ -56,7 +56,8 @@ typedef struct {
     int reveal_count;
 } Board;
 
-void yates_shuffle(int *a, int n, int k) {
+// Shuffle first 'k' elements around 'a' of size 'n'
+static void yates_shuffle(int *a, int n, int k) {
     for (int i = 0; i < k; ++i) {
         int j = i + rand() % (n - i);
         int t = a[i];
@@ -65,8 +66,10 @@ void yates_shuffle(int *a, int n, int k) {
     }
 }
 
-// This does NOT check if r*c is a mine
-int count_neighbours(int *cells, int rows, int cols, int r, int c) {
+// Counts mines adjacent to rc.
+// This does NOT check if rc is a mine.
+// Returns count.
+static int count_adjacent_mines(int *cells, int rows, int cols, int r, int c) {
     int count = 0;
     for (int dr = -1; dr <= 1; ++dr) {
         int nr = r + dr;
@@ -85,13 +88,14 @@ int count_neighbours(int *cells, int rows, int cols, int r, int c) {
     return count;
 }
 
-void compute_counts(int *cells, int rows, int cols) {
+// Computes mine counts around the whole board
+static void compute_mine_counts(int *cells, int rows, int cols) {
     for (int r = 0; r < rows; ++r) {
         for (int c = 0; c < cols; ++c) {
             int i = r * cols + c;
             if (cells[i] == -1)
                 continue;
-            cells[i] = count_neighbours(cells, rows, cols, r, c);
+            cells[i] = count_adjacent_mines(cells, rows, cols, r, c);
         }
     }
 }
@@ -111,7 +115,7 @@ Board *board_alloc(int rows, int cols, float density, int origin_row,
     board->mines = mines;
     memset(board->cells, 0xFF, mines * sizeof(*board->cells));
     yates_shuffle(board->cells, rows * cols, mines);
-    compute_counts(board->cells, rows, cols);
+    compute_mine_counts(board->cells, rows, cols);
     board->states = (unsigned char *)calloc(cols * rows, sizeof(unsigned char));
     board->is_running = true;
     board->has_failed = false;
@@ -125,7 +129,7 @@ void board_free(Board *board) {
     free(board);
 }
 
-static const char *digit_to_glyph(int v) {
+static inline const char *digit_to_glyph(int v) {
     static const char *d[] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
     return (v >= 0 && v <= 9) ? d[v] : "?";
 }
@@ -231,7 +235,8 @@ static void toggle_flag(Board *b) {
     }
 }
 
-static inline void recompute_neighbours_around(Board *b, int r, int c) {
+// Compute mine counts adjacent to rc
+static void compute_mine_counts_adjacent(Board *b, int r, int c) {
     for (int dr = -1; dr < 1; ++dr) {
         int nr = r + dr;
         if (nr < 0 || nr >= b->rows)
@@ -243,12 +248,14 @@ static inline void recompute_neighbours_around(Board *b, int r, int c) {
             int i = r * b->cols + c;
             if (b->cells[i] == MINE_SENTINEL)
                 continue;
-            b->cells[i] = count_neighbours(b->cells, b->rows, b->cols, nr, nc);
+            b->cells[i] =
+                count_adjacent_mines(b->cells, b->rows, b->cols, nr, nc);
         }
     }
 }
 
-static void move_mine_and_recount(Board *b, int mine_idx) {
+// Moves mine from mine_idx to random point and recomputes mine counts
+static void move_mine_rand(Board *b, int mine_idx) {
     // Mine density is ALWAYS less than 1.0, so we don't need a failsafe. There
     // will be free space.
     const int size = b->rows * b->cols;
@@ -261,8 +268,8 @@ static void move_mine_and_recount(Board *b, int mine_idx) {
             continue;
         b->cells[i] = MINE_SENTINEL;
         b->cells[mine_idx] = EMPTY_SENTINEL;
-        recompute_neighbours_around(b, i / b->cols, i % b->cols);
-        recompute_neighbours_around(b, mine_idx / b->cols, mine_idx % b->cols);
+        compute_mine_counts_adjacent(b, i / b->cols, i % b->cols);
+        compute_mine_counts_adjacent(b, mine_idx / b->cols, mine_idx % b->cols);
         // DEBUG:TODO: REMOVE LATER
         tb_cursor_move_to(20, 20);
         printf("MOVED %d -> %d;", mine_idx, i);
@@ -276,7 +283,7 @@ static int reveal_cell(Board *b, int idx) {
         return 0;
     // protect first step
     if (b->cells[idx] == MINE_SENTINEL && b->reveal_count == 0) {
-        move_mine_and_recount(b, idx);
+        move_mine_rand(b, idx);
     }
     b->states[idx] |= CELL_REVEALED;
     if (b->cells[idx] != MINE_SENTINEL) {
