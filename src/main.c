@@ -1,4 +1,4 @@
-#define _POSIX_C_SOURCE 199309L
+#define _POSIX_C_SOURCE 199309L // used for nanosleep
 #include "termbuf.h"
 #include <assert.h>
 #include <errno.h>
@@ -18,6 +18,8 @@
 // TODO: Scan for keyboard layout, change controls with it.
 // TODO: Add a clear losing condition
 // TODO: Add a clear winning condition with reveal
+// TODO: Make cells with digit sentinels that are irrelevant for the gameplay OR
+// adjacent to a flag gray
 
 #define BOARD_CELL_WIDTH 3
 #define BOARD_PAD_L 1
