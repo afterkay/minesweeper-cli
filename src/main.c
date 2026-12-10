@@ -205,11 +205,13 @@ void render_stats(const Board *board) {
     tb_cursor_move_to(row, col + 3);
     printf(" Controls ");
     tb_cursor_move_to(++row, col);
-    printf("  - move with [wasd/hjkl/arrows]");
+    printf("  - [wars/arrows] movement");
     tb_cursor_move_to(++row, col);
-    printf("  - [f/?] flag a cell");
+    printf("  - [t/?] flag a cell");
     tb_cursor_move_to(++row, col);
-    printf("  - [e/enter] dig a cell");
+    printf("  - [f/Enter] dig a cell");
+    tb_cursor_move_to(++row, col);
+    printf("  - [p] restart");
     tb_cursor_move_to(++row, col);
     printf("  - [q] quit the game");
     tb_cursor_move_to(++row, col);
