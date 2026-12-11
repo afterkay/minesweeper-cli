@@ -167,7 +167,7 @@ void tb_clear_line() {
 int tb_getch(char *ch) {
     int n;
     do {
-        n = (int)read(STDIN_FILENO, &ch, 1);
+        n = (int)read(STDIN_FILENO, ch, 1);
     } while (n == -1 && errno == EINTR);
     return n;
 }
