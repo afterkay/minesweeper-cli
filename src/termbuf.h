@@ -1,6 +1,9 @@
 #ifndef TERMBUF_H
 #define TERMBUF_H 1
 
+// TODO: Add own print function with a buffer
+// TODO: Transition from a singleton to a struct
+
 // fputs() and printf() and other writing functions MOVE cursor to the right,
 // termbuf DOES NOT track that. Use tb_cursor_save() before and
 // tb_cursor_restore() and after writing.
