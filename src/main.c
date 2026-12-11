@@ -60,6 +60,7 @@ typedef struct {
     int rows, cols;
     float density;
     bool has_failed;
+    bool has_won;
     // counters
     int mines;
     int flags;
@@ -239,18 +240,6 @@ void render(const Board *board) {
     render_stats(board);
 }
 
-static void toggle_flag(Board *b) {
-    if (b->states[b->selected_idx] & CELL_REVEALED)
-        return; /* can't flag what you've dug */
-    if (b->states[b->selected_idx] & CELL_FLAGGED) {
-        b->states[b->selected_idx] &= ~CELL_FLAGGED;
-        b->flags--;
-    } else {
-        b->states[b->selected_idx] |= CELL_FLAGGED;
-        b->flags++;
-    }
-}
-
 // Compute mine counts adjacent to rc
 static void compute_mine_counts_adjacent(Board *b, int r, int c) {
     for (int dr = -1; dr <= 1; ++dr) {
@@ -291,6 +280,7 @@ static void move_mine_rand(Board *b, int mine_idx) {
     assert(!"move_mine_and_recount: no free cell to move mine to");
 }
 
+// Returns sentinel of cell under cursor
 static int reveal_cell(Board *b, int idx) {
     if (b->states[idx] & (CELL_REVEALED | CELL_FLAGGED))
         return 0;
@@ -321,16 +311,11 @@ static void reveal_all(Board *b) {
     }
 }
 
-void board_move_within(Board *b, int dr, int dc) {
-    int row = (b->selected_idx / b->cols + dr + b->rows) % b->rows;
-    int col = (b->selected_idx % b->cols + dc + b->cols) % b->cols;
-    b->selected_idx = row * b->cols + col;
-}
-
 typedef enum {
     GAME_CONTINUE,
     GAME_RESTART,
     GAME_QUIT,
+    // TODO: ADD FAILED AND WON HERE LATER
 } GameStatus;
 
 typedef enum {
@@ -346,11 +331,12 @@ typedef enum {
     ACTION_QUIT,
 } GameAction;
 
-static GameAction read_action(void) {
+static GameAction game_read_action(void) {
     char ch;
     int n = tb_getch(&ch);
+    // n == 0 when EOF (ctrl+d) AND when VMIN=0
     if (n == 0) {
-        return ACTION_TICK; // VMIN=0: nothing pending
+        return ACTION_TICK;
     }
     if (n == -1) {
         perror("read");
@@ -384,45 +370,87 @@ static GameAction read_action(void) {
     }
 }
 
-static GameStatus apply_action(Board *b, GameAction a) {
+static inline bool game_is_over(const Board *const b) {
+    return b->has_failed || b->has_won;
+}
+
+// Reveal cell under selected index and check game over conditions
+static void game_action_dig(Board *const b) {
+    if (reveal_cell(b, b->selected_idx) == MINE_SENTINEL) {
+        b->has_failed = true;
+        reveal_all(b);
+        return;
+    }
+    const int mineless_cells = (b->rows * b->cols) - b->mines;
+    if (b->reveal_count >= mineless_cells) {
+        b->has_won = true;
+    }
+}
+
+// Move selected index on the game board by delta row and delta column
+static void game_action_move(Board *const b, int dr, int dc) {
+    // NOTE: Movement out of bounds wraps around
+    int row = (b->selected_idx / b->cols + dr + b->rows) % b->rows;
+    int col = (b->selected_idx % b->cols + dc + b->cols) % b->cols;
+    b->selected_idx = row * b->cols + col;
+}
+
+// Toggle 'flagged' bit of selected index on the states board
+static void game_action_flag(Board *b) {
+    if (b->states[b->selected_idx] & CELL_REVEALED)
+        return; /* can't flag what you've dug */
+    if (b->states[b->selected_idx] & CELL_FLAGGED) {
+        b->states[b->selected_idx] &= ~CELL_FLAGGED;
+        b->flags--;
+    } else {
+        b->states[b->selected_idx] |= CELL_FLAGGED;
+        b->flags++;
+    }
+}
+
+static GameStatus game_apply_action(Board *b, GameAction a) {
+    // Meta Actions
     switch (a) {
     case ACTION_TICK:
-        break;
-    case ACTION_MOVE_UP:
-        board_move_within(b, -1, 0);
-        break;
-    case ACTION_MOVE_DOWN:
-        board_move_within(b, 1, 0);
-        break;
-    case ACTION_MOVE_RIGHT:
-        board_move_within(b, 0, 1);
-        break;
-    case ACTION_MOVE_LEFT:
-        board_move_within(b, 0, -1);
-        break;
-    case ACTION_FLAG:
-        if (!b->has_failed) {
-            toggle_flag(b);
-        }
-        break;
-    case ACTION_DIG:
-        if (!b->has_failed && reveal_cell(b, b->selected_idx) == -1) {
-            b->has_failed = true;
-            // TODO: Lock movement on game over
-            reveal_all(b);
-        }
-        break;
+    case ACTION_NONE:
+        return GAME_CONTINUE;
     case ACTION_RESTART:
         return GAME_RESTART;
     case ACTION_QUIT:
         return GAME_QUIT;
-    case ACTION_NONE:
+    default:
+        break;
+    }
+    // Lock controls on game over
+    if (game_is_over(b))
+        return GAME_CONTINUE;
+    // Controls Actions
+    switch (a) {
+    case ACTION_MOVE_UP:
+        game_action_move(b, -1, 0);
+        break;
+    case ACTION_MOVE_DOWN:
+        game_action_move(b, 1, 0);
+        break;
+    case ACTION_MOVE_RIGHT:
+        game_action_move(b, 0, 1);
+        break;
+    case ACTION_MOVE_LEFT:
+        game_action_move(b, 0, -1);
+        break;
+    case ACTION_FLAG:
+        game_action_flag(b);
+        break;
+    case ACTION_DIG:
+        game_action_dig(b);
+        break;
+    default:
         break;
     }
     return GAME_CONTINUE;
 }
 
-static GameStatus play_one_game() {
+static GameStatus game_play() {
     // Easy - 9x9, 10 mines, ~0.1235 density
     // Intermediate - 16x16, 40 mines, 0.15625 density
     // Expert - 30x16, 99 mines, 0.20625 density
@@ -433,13 +461,13 @@ static GameStatus play_one_game() {
     GameStatus status;
     GameAction action;
     do {
-        action = read_action();
+        action = game_read_action();
         // throttle to 60hz
         if (action == ACTION_TICK) {
             nanosleep(&(struct timespec){0, 16 * 1'000'000}, NULL);
             continue;
         }
-        status = apply_action(b, action);
+        status = game_apply_action(b, action);
         if (status == GAME_CONTINUE) {
             render(b);
         }
@@ -464,7 +492,7 @@ int main(void) {
     srand(time(NULL)); // rng settings
     GameStatus status;
     do {
-        status = play_one_game();
+        status = game_play();
     } while (status != GAME_QUIT);
     if (tb_cleanup() != TB_OK) {
         perror("minesweeper: terminal cleanup");
