@@ -20,20 +20,21 @@
 // TODO: Make cells with digit sentinels that are irrelevant for the gameplay OR
 // adjacent to a flag gray
 
-#define BOARD_CELL_WIDTH 3
-#define BOARD_PAD_L 1
-#define BOARD_PAD_R 1
-#define BOX_TOP_L "┌"
-#define BOX_TOP_R "┐"
-#define BOX_BTM_L "└"
-#define BOX_BTM_R "┘"
-#define BOX_HORZ_LN "─"
-#define BOX_VERT_LN "│"
+static constexpr int BOARD_CELL_WIDTH = 3;
+static constexpr int BOARD_PAD_L = 1;
+static constexpr int BOARD_PAD_R = 1;
 
-static constexpr const char GLYPH_HIDDEN[] = "·";
-static constexpr const char GLYPH_FLAGGED[] = "F";
-static constexpr const char GLYPH_MINE[] = "●";
-static constexpr const char GLYPH_EMPTY[] = " ";
+static constexpr char BOX_CORNER_TL[] = "┌";
+static constexpr char BOX_CORNER_TR[] = "┐";
+static constexpr char BOX_CORNER_BL[] = "└";
+static constexpr char BOX_CORNER_BR[] = "┘";
+static constexpr char BOX_LINE_HORZ[] = "─";
+static constexpr char BOX_LINE_VERT[] = "│";
+
+static constexpr char GLYPH_HIDN[] = "·";
+static constexpr char GLYPH_FLAG[] = "F";
+static constexpr char GLYPH_MINE[] = "●";
+static constexpr char GLYPH_EMPT[] = " ";
 static const char *const GLYPH_DIGITS[] = {
     "0", "1", "2", "3", "4", "5", "6", "7", "8",
 };
@@ -43,7 +44,7 @@ typedef enum {
     CELL_FLAGGED = 1u << 1,
 } CellState;
 
-enum {
+typedef enum {
     MINE_SENTINEL = -1,
     EMPTY_SENTINEL = 0,
 } CellSentinel;
@@ -139,16 +140,16 @@ void board_free(Board *board) {
 
 static const char *get_glyph(CellState st, int v) {
     if (st & CELL_FLAGGED) {
-        return GLYPH_FLAGGED;
+        return GLYPH_FLAG;
     }
     if (!(st & CELL_REVEALED)) {
-        return GLYPH_HIDDEN;
+        return GLYPH_HIDN;
     }
     if (v == MINE_SENTINEL) {
         return GLYPH_MINE;
     }
     if (v == EMPTY_SENTINEL) {
-        return GLYPH_EMPTY;
+        return GLYPH_EMPT;
     }
     // NOTE: No bounds are checked
     return GLYPH_DIGITS[v];
@@ -165,18 +166,18 @@ void render_minefield(const Board *board) {
     tb_cursor_save();
     // draw top border
     tb_cursor_move_to(row, col);
-    fputs(BOX_TOP_L, stdout);
+    fputs(BOX_CORNER_TL, stdout);
     for (int i = 0; i < horz_cols; i++) {
-        fputs(BOX_HORZ_LN, stdout);
+        fputs(BOX_LINE_HORZ, stdout);
     }
-    fputs(BOX_TOP_R, stdout);
+    fputs(BOX_CORNER_TR, stdout);
     tb_cursor_move_to(row, col + 2);
     fputs(title, stdout);
     // draw contents with side borders and paddings
     int pad = BOARD_CELL_WIDTH / 2;
     tb_cursor_move_to(++row, col);
     for (int r = 0; r < board->rows; r++) {
-        printf("%s%-*s", BOX_VERT_LN, BOARD_PAD_L, " ");
+        printf("%s%-*s", BOX_LINE_VERT, BOARD_PAD_L, " ");
         for (int c = 0; c < board->cols; c++) {
             int i = r * board->cols + c;
             const char *glyph = get_glyph(board->states[i], board->cells[i]);
@@ -187,15 +188,15 @@ void render_minefield(const Board *board) {
                 printf("%*s%s%*s", pad, "", glyph, pad, "");
             }
         }
-        printf("%*s%s", BOARD_PAD_R, " ", BOX_VERT_LN);
+        printf("%*s%s", BOARD_PAD_R, " ", BOX_LINE_VERT);
         tb_cursor_move_to(++row, col);
     }
     // draw bottom border
-    fputs(BOX_BTM_L, stdout);
+    fputs(BOX_CORNER_BL, stdout);
     for (int i = 0; i < horz_cols; i++) {
-        fputs(BOX_HORZ_LN, stdout);
+        fputs(BOX_LINE_HORZ, stdout);
     }
-    fputs(BOX_BTM_R, stdout);
+    fputs(BOX_CORNER_BR, stdout);
     tb_cursor_restore();
 }
 
@@ -205,7 +206,7 @@ void render_stats(const Board *board) {
     // RENDER CONTROLS
     tb_cursor_move_to(row, col);
     for (int i = 0; i < 30; i++) {
-        fputs(BOX_HORZ_LN, stdout);
+        fputs(BOX_LINE_HORZ, stdout);
     }
     tb_cursor_move_to(row, col + 3);
     printf(" Controls ");
@@ -221,7 +222,7 @@ void render_stats(const Board *board) {
     printf("  - [q] quit the game");
     tb_cursor_move_to(++row, col);
     for (int i = 0; i < 30; i++) {
-        fputs(BOX_HORZ_LN, stdout);
+        fputs(BOX_LINE_HORZ, stdout);
     }
     tb_cursor_move_to(row, col + 3);
     printf(" Stats ");
