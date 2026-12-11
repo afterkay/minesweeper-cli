@@ -128,11 +128,6 @@ void board_free(Board *board) {
     free(board);
 }
 
-static inline const char *digit_to_glyph(int v) {
-    static const char *d[] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
-    return (v >= 0 && v <= 9) ? d[v] : "?";
-}
-
 void render_minefield(const Board *board) {
     int row = board->ui_origin_row;
     int col = board->ui_origin_col;
