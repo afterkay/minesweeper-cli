@@ -1,3 +1,4 @@
+#include "utils.h"
 #define _POSIX_C_SOURCE 199309L // used for nanosleep
 #include "termbuf.h"
 #include <assert.h>
@@ -29,7 +30,15 @@
 #define BOX_HORZ_LN "─"
 #define BOX_VERT_LN "│"
 
-enum {
+static constexpr const char GLYPH_HIDDEN[] = "·";
+static constexpr const char GLYPH_FLAGGED[] = "F";
+static constexpr const char GLYPH_MINE[] = "●";
+static constexpr const char GLYPH_EMPTY[] = " ";
+static const char *const GLYPH_DIGITS[] = {
+    "0", "1", "2", "3", "4", "5", "6", "7", "8",
+};
+
+typedef enum {
     CELL_REVEALED = 1u << 0,
     CELL_FLAGGED = 1u << 1,
 } CellState;
@@ -128,6 +137,23 @@ void board_free(Board *board) {
     free(board);
 }
 
+static const char *get_glyph(CellState st, int v) {
+    if (st & CELL_FLAGGED) {
+        return GLYPH_FLAGGED;
+    }
+    if (!(st & CELL_REVEALED)) {
+        return GLYPH_HIDDEN;
+    }
+    if (v == MINE_SENTINEL) {
+        return GLYPH_MINE;
+    }
+    if (v == EMPTY_SENTINEL) {
+        return GLYPH_EMPTY;
+    }
+    // NOTE: No bounds are checked
+    return GLYPH_DIGITS[v];
+}
+
 void render_minefield(const Board *board) {
     int row = board->ui_origin_row;
     int col = board->ui_origin_col;
@@ -147,32 +173,18 @@ void render_minefield(const Board *board) {
     tb_cursor_move_to(row, col + 2);
     fputs(title, stdout);
     // draw contents with side borders and paddings
-    int lpad = (BOARD_CELL_WIDTH + 1) / 2;
-    int rpad = BOARD_CELL_WIDTH / 2;
+    int pad = BOARD_CELL_WIDTH / 2;
     tb_cursor_move_to(++row, col);
     for (int r = 0; r < board->rows; r++) {
         printf("%s%-*s", BOX_VERT_LN, BOARD_PAD_L, " ");
         for (int c = 0; c < board->cols; c++) {
             int i = r * board->cols + c;
-            unsigned char st = board->states[i];
-            const char *glyph = "·";
-            if (st & CELL_FLAGGED) {
-                glyph = "F";
-            } else if (st & CELL_REVEALED) {
-                int value = board->cells[i];
-                if (value < 0)
-                    glyph = "●"; //"✱";
-                else if (value == 0)
-                    glyph = " ";
-                else
-                    glyph = digit_to_glyph(value);
-            }
+            const char *glyph = get_glyph(board->states[i], board->cells[i]);
             if (i == board->selected_idx) {
-                printf("%s%*s%s%*s%s", "\x1b[7m", 1, "", glyph, rpad, "",
+                printf("%s%*s%s%*s%s", "\x1b[7m", pad, "", glyph, pad, "",
                        "\x1b[0m");
             } else {
-                // printf("%*s%c%*s", lpad, "", glyph, rpad, "");
-                printf("%*s%s%*s", 1, "", glyph, rpad, "");
+                printf("%*s%s%*s", pad, "", glyph, pad, "");
             }
         }
         printf("%*s%s", BOARD_PAD_R, " ", BOX_VERT_LN);
