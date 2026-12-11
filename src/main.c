@@ -348,11 +348,7 @@ typedef enum {
 
 static GameAction read_action(void) {
     char ch;
-    ssize_t n;
-    do {
-        n = read(STDIN_FILENO, &ch, 1);
-    } while (n == -1 && errno == EINTR);
-    // EOF (ctrl+d)
+    int n = tb_getch(&ch);
     if (n == 0) {
         return ACTION_TICK; // VMIN=0: nothing pending
     }

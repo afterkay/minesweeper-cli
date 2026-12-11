@@ -73,4 +73,6 @@ void tb_cursor_show(void);
 
 void tb_clear_line(void);
 
+int tb_getch(char* ch);
+
 #endif // !TERMBUF_H

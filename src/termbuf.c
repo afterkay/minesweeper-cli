@@ -1,6 +1,8 @@
 #include "termbuf.h"
 #include "utils.h"
+#include <errno.h>
 #include <stdio.h>
+#include <unistd.h>
 
 #define ESC "\x1b"
 #define RESET ESC "[0m"
@@ -159,4 +161,13 @@ void tb_cursor_show(void) {
 void tb_clear_line() {
     fputs("\x1b[2K", stdout);
     fflush(stdout);
+}
+
+// Best effort 1-char read
+int tb_getch(char *ch) {
+    int n;
+    do {
+        n = (int)read(STDIN_FILENO, &ch, 1);
+    } while (n == -1 && errno == EINTR);
+    return n;
 }
