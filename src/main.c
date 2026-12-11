@@ -11,8 +11,6 @@
 #include <time.h>
 #include <unistd.h>
 
-// TODO: Refactor sphaghetti code because I wrote it while being tired and
-// crunching time
 // TODO: Handle SIGTERM and graceful quit
 // TODO: Handle SIGWINCH and resize
 // TODO: Scan for keyboard layout, change controls with it.
