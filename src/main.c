@@ -311,6 +311,7 @@ static int reveal_cell(Board *b, int idx) {
 static void reveal_all(Board *b) {
     for (int i = 0; i < b->rows * b->cols; ++i) {
         b->states[i] |= CELL_REVEALED;
+        b->states[i] &= ~CELL_FLAGGED;
     }
 }
 
