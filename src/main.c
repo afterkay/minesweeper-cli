@@ -164,6 +164,9 @@ void render_minefield(const Board *board) {
     if (board->has_failed) {
         title = "┤Minesweeper (GAME OVER)├";
     }
+    if (board->has_won) {
+        title = "┤Minesweeper (GAME WON)├";
+    }
     tb_cursor_save();
     // draw top border
     tb_cursor_move_to(row, col);
