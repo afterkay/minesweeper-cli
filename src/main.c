@@ -263,24 +263,45 @@ static void compute_mine_counts_adjacent(Board *b, int r, int c) {
 }
 
 // Moves mine from mine_idx to random point and recomputes mine counts
-static void move_mine_rand(Board *b, int mine_idx) {
-    // Mine density is ALWAYS less than 1.0, so we don't need a failsafe. There
-    // will be free space.
+static void move_mines_adjacent(Board *b, int cell_idx) {
     const int size = b->rows * b->cols;
-    assert(b->cells[mine_idx] == MINE_SENTINEL);
-    assert(mine_idx >= 0 && mine_idx < size);
-    const int start = rand() % size;
-    for (int k = 0; k < size; ++k) {
-        int i = (start + k) % size; // loop around the random start
-        if (b->cells[i] == MINE_SENTINEL)
+    assert(cell_idx >= 0 && cell_idx < size);
+    int r = cell_idx / b->cols;
+    int c = cell_idx % b->cols;
+    for (int dr = -1; dr <= 1; ++dr) {
+        int nr = r + dr;
+        if (nr < 0 || nr >= b->rows)
             continue;
-        b->cells[i] = MINE_SENTINEL;
-        b->cells[mine_idx] = EMPTY_SENTINEL;
-        compute_mine_counts_adjacent(b, i / b->cols, i % b->cols);
-        compute_mine_counts_adjacent(b, mine_idx / b->cols, mine_idx % b->cols);
-        return;
+        for (int dc = -1; dc <= 1; ++dc) {
+            int nc = c + dc;
+            if (nc < 0 || nc >= b->cols)
+                continue;
+            int sorc_idx = nr * b->cols + nc;
+            if (b->cells[sorc_idx] != MINE_SENTINEL) {
+                continue;
+            }
+            const int rand_index = rand() % size;
+            for (int k = 0; k < size; ++k) {
+                int dest_idx =
+                    (rand_index + k) % size; // loop around the random start
+                if (b->cells[dest_idx] == MINE_SENTINEL)
+                    continue;
+                const int i_r = dest_idx / b->cols;
+                const int i_c = dest_idx % b->cols;
+                if (i_r >= r - 1 && i_r <= r + 1 && i_c >= c - 1 &&
+                    i_c <= c + 1) {
+                    continue;
+                }
+                b->cells[sorc_idx] = EMPTY_SENTINEL;
+                b->cells[dest_idx] = MINE_SENTINEL;
+                compute_mine_counts_adjacent(b, sorc_idx / b->cols,
+                                             sorc_idx % b->cols);
+                compute_mine_counts_adjacent(b, dest_idx / b->cols,
+                                             dest_idx % b->cols);
+                break;
+            }
+        }
     }
-    assert(!"move_mine_and_recount: no free cell to move mine to");
 }
 
 // Returns sentinel of cell under cursor
@@ -288,8 +309,8 @@ static int reveal_cell(Board *b, int idx) {
     if (b->states[idx] & (CELL_REVEALED | CELL_FLAGGED))
         return 0;
     // protect first step
-    if (b->cells[idx] == MINE_SENTINEL && b->reveal_count == 0) {
-        move_mine_rand(b, idx);
+    if (b->reveal_count == 0) {
+        move_mines_adjacent(b, idx);
     }
     b->states[idx] |= CELL_REVEALED;
     if (b->cells[idx] != MINE_SENTINEL) {
