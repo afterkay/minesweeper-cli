@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <errno.h>
 #include <locale.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,6 +18,13 @@
 // TODO: Scan for keyboard layout, change controls with it.
 // TODO: Make cells with digit sentinels that are irrelevant for the gameplay OR
 // adjacent to a flag gray
+
+static volatile sig_atomic_t sigwinch_received = false;
+
+static void sigwinch_handler(int sig) {
+    (void)sig;
+    sigwinch_received = true;
+}
 
 static constexpr int BOARD_CELL_WIDTH = 3;
 static constexpr int BOARD_PAD_L = 1;
@@ -435,6 +443,15 @@ static GameStatus game_apply_action(Board *b, GameAction a) {
     // Meta Actions
     switch (a) {
     case ACTION_TICK:
+        // handle resize
+        if (sigwinch_received) {
+            sigwinch_received = false;
+            tb_erase_screen();
+            render(b);
+        }
+        // stick to 60hz refresh rate (16ms sleep)
+        nanosleep(&(struct timespec){0, 16 * 1'000'000}, NULL);
+        return GAME_CONTINUE;
     case ACTION_NONE:
         return GAME_CONTINUE;
     case ACTION_RESTART:
@@ -485,11 +502,6 @@ static GameStatus game_play() {
     GameAction action;
     do {
         action = game_read_action();
-        // throttle to 60hz
-        if (action == ACTION_TICK) {
-            nanosleep(&(struct timespec){0, 16 * 1'000'000}, NULL);
-            continue;
-        }
         status = game_apply_action(b, action);
         if (status == GAME_CONTINUE) {
             render(b);
@@ -502,6 +514,16 @@ static GameStatus game_play() {
 int main(void) {
     if (!setlocale(LC_ALL, ""))
         fprintf(stderr, "warning: locale not set; UTF-8 width math may fail\n");
+
+    struct sigaction sa;
+    sa.sa_handler = sigwinch_handler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    if (sigaction(SIGWINCH, &sa, NULL) == -1) {
+        perror("sigaction");
+        return EXIT_FAILURE;
+    }
+
     if (tb_init() != TB_OK) {
         perror("minesweeper: error initializing termbuf");
         switch (errno) {

@@ -15,6 +15,7 @@
 #define CURSOR_MOV_FORWARD ESC "[C"
 #define CURSOR_MOV_BACK ESC "[D"
 #define CURSOR_HOME ESC "[H"
+#define AEC_ERASE_ENTIRE_SCREEN ESC "[2J"
 
 static TbCursorPos g_cursor = {};
 static TbCursorPos g_cursor_save = {};
@@ -170,4 +171,9 @@ int tb_getch(char *ch) {
         n = (int)read(STDIN_FILENO, ch, 1);
     } while (n == -1 && errno == EINTR);
     return n;
+}
+
+void tb_erase_screen() {
+    fputs(AEC_ERASE_ENTIRE_SCREEN, stdout);
+    fflush(stdout);
 }

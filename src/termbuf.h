@@ -75,4 +75,6 @@ void tb_clear_line(void);
 
 int tb_getch(char* ch);
 
+void tb_erase_screen();
+
 #endif // !TERMBUF_H
