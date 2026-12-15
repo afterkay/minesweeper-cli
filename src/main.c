@@ -15,8 +15,6 @@
 // TODO: Handle SIGTERM and graceful quit
 // TODO: Handle SIGWINCH and resize
 // TODO: Scan for keyboard layout, change controls with it.
-// TODO: Add a clear losing condition
-// TODO: Add a clear winning condition with reveal
 // TODO: Make cells with digit sentinels that are irrelevant for the gameplay OR
 // adjacent to a flag gray
 
